@@ -197,8 +197,9 @@ class SalesLineHTML
         $line->orden = (int)$formData['orden_' . $id];
         $line->cantidad = (float)$formData['cantidad_' . $id];
         $line->coste = floatval($formData['coste_' . $id] ?? $line->coste);
-        $line->dtopor = (float)$formData['dtopor_' . $id];
-        $line->dtopor2 = (float)$formData['dtopor2_' . $id];
+        // Los campos de descuento deshabilitados no se envían en el formulario.
+        $line->dtopor = (float)($formData['dtopor_' . $id] ?? $line->dtopor);
+        $line->dtopor2 = (float)($formData['dtopor2_' . $id] ?? $line->dtopor2);
         $line->descripcion = $formData['descripcion_' . $id];
         $line->excepcioniva = $formData['excepcioniva_' . $id] ?? null;
         $line->irpf = (float)($formData['irpf_' . $id] ?? '0');
@@ -206,7 +207,8 @@ class SalesLineHTML
         $line->mostrar_precio = (bool)($formData['mostrar_precio_' . $id] ?? '0');
         $line->salto_pagina = (bool)($formData['salto_pagina_' . $id] ?? '0');
         $line->suplido = (bool)($formData['suplido_' . $id] ?? '0');
-        $line->pvpunitario = (float)$formData['pvpunitario_' . $id];
+        // Los permisos pueden retirar el precio del formulario al deshabilitarlo.
+        $line->pvpunitario = (float)($formData['pvpunitario_' . $id] ?? $line->pvpunitario);
 
         // ¿Cambio de impuesto?
         if (isset($formData['codimpuesto_' . $id]) && $formData['codimpuesto_' . $id] !== $line->codimpuesto) {
