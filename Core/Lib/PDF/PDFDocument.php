@@ -19,7 +19,9 @@
 
 namespace FacturaScripts\Core\Lib\PDF;
 
+use DateTimeImmutable;
 use FacturaScripts\Core\Base\DataBase\DataBaseWhere;
+use FacturaScripts\Core\Lib\CustomerBalance;
 use FacturaScripts\Core\Model\Base\BusinessDocument;
 use FacturaScripts\Core\Tools;
 use FacturaScripts\Dinamic\Model\AgenciaTransporte;
@@ -34,6 +36,7 @@ use FacturaScripts\Dinamic\Model\FacturaCliente;
 use FacturaScripts\Dinamic\Model\FormaPago;
 use FacturaScripts\Dinamic\Model\FormatoDocumento;
 use FacturaScripts\Dinamic\Model\Impuesto;
+use FacturaScripts\Dinamic\Model\PagoCliente;
 use FacturaScripts\Dinamic\Model\Pais;
 use FacturaScripts\Dinamic\Model\Proveedor;
 use FacturaScripts\Dinamic\Model\ReciboCliente;
@@ -626,37 +629,87 @@ abstract class PDFDocument extends PDFCore
     protected function insertInvoiceReceipts($invoice)
     {
         $receipts = $invoice->getReceipts();
-        if (count($receipts) > 0) {
-            $headers = [
-                'numero' => $this->i18n->trans('receipt'),
-                'bank' => $this->i18n->trans('payment-method'),
-                'importe' => $this->i18n->trans('amount'),
-                'vencimiento' => $this->i18n->trans('expiration')
-            ];
-            $rows = [];
-            foreach ($receipts as $receipt) {
-                $payLink = $receipt->url('pay');
-                $rows[] = [
-                    'numero' => $receipt->numero,
-                    'bank' => empty($payLink) ? $this->getBankData($receipt) : '<c:alink:' . $payLink . '>'
-                        . $this->i18n->trans('pay') . '</c:alink>',
-                    'importe' => Tools::number($receipt->importe),
-                    'vencimiento' => $receipt->pagado ? $this->i18n->trans('paid') : $receipt->vencimiento
-                ];
+        $payments = [];
+        if ($receipts) {
+            $where = [new DataBaseWhere('idrecibo', array_column($receipts, 'idrecibo'), 'IN')];
+            foreach (PagoCliente::all($where, ['fecha' => 'ASC', 'hora' => 'ASC', 'idpago' => 'ASC'], 0, 0) as $payment) {
+                $payments[$payment->idrecibo][] = $payment->toArray();
             }
-            $tableOptions = [
-                'cols' => [
-                    'numero' => ['justification' => 'center'],
-                    'bank' => ['justification' => 'center'],
-                    'importe' => ['justification' => 'right'],
-                    'vencimiento' => ['justification' => 'right']
-                ],
-                'shadeCol' => [0.95, 0.95, 0.95],
-                'shadeHeadingCol' => [0.95, 0.95, 0.95],
-                'width' => $this->tableWidth
-            ];
-            $this->pdf->ezText("\n");
-            $this->pdf->ezTable($rows, $headers, '', $tableOptions);
         }
+        $schedule = [];
+        foreach ($receipts as $receipt) {
+            $row = $receipt->toArray();
+            $row['payments'] = $payments[$receipt->idrecibo] ?? [];
+            $payLink = $receipt->url('pay');
+            $row['bank'] = empty($payLink) ? $this->getBankData($receipt) : '<c:alink:' . $payLink . '>'
+                . $this->i18n->trans('pay') . '</c:alink>';
+            $schedule[] = $row;
+        }
+        $balance = CustomerBalance::build($invoice->toArray(), $schedule, new DateTimeImmutable('today'));
+        $this->insertCollectionTables($balance, $invoice->coddivisa);
+    }
+
+    protected function insertCollectionTables(array $balance, string $currency): void
+    {
+        $receiptRows = [];
+        $paymentRows = [];
+        foreach ($balance['receipts'] as $receipt) {
+            $receiptRows[] = [
+                'receipt' => $receipt['numero'], 'method' => $receipt['bank'],
+                'due' => $receipt['vencimiento'] ?: '-', 'amount' => Tools::number($receipt['importe']),
+                'paid' => Tools::number($receipt['paid']), 'balance' => Tools::number($receipt['balance']),
+            ];
+            foreach ($receipt['payments'] as $payment) {
+                if (!$payment['reversed']) {
+                    $reference = $payment['referencia'] ?? '';
+                    if ($reference === '' && count($receipt['payments']) === 1) {
+                        $reference = $receipt['referenciapago'] ?? '';
+                    }
+                    $paymentRows[] = $this->invoicePaymentRow($receipt['numero'], $payment['fecha'],
+                        $reference, $payment['importe']);
+                }
+            }
+            // Los recibos históricos pueden estar pagados sin tener movimientos individuales.
+            if (!$receipt['payments'] && $receipt['paid'] != 0) {
+                $paymentRows[] = $this->invoicePaymentRow($receipt['numero'], $receipt['fechapago'],
+                    $receipt['referenciapago'] ?? '', $receipt['paid']);
+            }
+        }
+
+        $options = [
+            'cols' => ['amount' => ['justification' => 'right'], 'paid' => ['justification' => 'right'],
+                'balance' => ['justification' => 'right']],
+            'shadeCol' => [0.95, 0.95, 0.95], 'shadeHeadingCol' => [0.95, 0.95, 0.95],
+            'width' => $this->tableWidth,
+        ];
+        if ($receiptRows) {
+            $this->pdf->ezText("\n", self::FONT_SIZE);
+            $this->pdf->ezTable($receiptRows, [
+                'receipt' => $this->i18n->trans('receipt'), 'method' => $this->i18n->trans('payment-method'),
+                'due' => $this->i18n->trans('expiration'), 'amount' => $this->i18n->trans('amount'),
+                'paid' => $this->i18n->trans('receivable-collections'), 'balance' => $this->i18n->trans('pending-balance'),
+            ], '', $options);
+        }
+        if ($paymentRows) {
+            $this->pdf->ezText("\n", self::FONT_SIZE);
+            $this->pdf->ezTable($paymentRows, [
+                'receipt' => $this->i18n->trans('receipt'), 'date' => $this->i18n->trans('payment-date'),
+                'reference' => $this->i18n->trans('reference'), 'amount' => $this->i18n->trans('amount'),
+            ], $this->i18n->trans('payments-received'), $options);
+        }
+        $summary = [[
+            'amount' => Tools::number($balance['total']), 'paid' => Tools::number($balance['paid']),
+            'balance' => Tools::number($balance['balance']),
+        ]];
+        $this->pdf->ezText("\n", self::FONT_SIZE);
+        $this->pdf->ezTable($summary, ['amount' => $this->i18n->trans('total'),
+            'paid' => $this->i18n->trans('receivable-collections'), 'balance' => $this->i18n->trans('pending-balance')], $this->i18n->trans('collection-summary') . ' (' . $currency . ')', $options);
+    }
+
+    private function invoicePaymentRow($number, $date, $reference, $amount): array
+    {
+        $reference = htmlspecialchars(Tools::fixHtml($reference) ?? '', ENT_NOQUOTES, 'UTF-8');
+        return ['receipt' => $number, 'date' => $date ?: '-', 'reference' => $reference === '' ? '-' : $reference,
+            'amount' => Tools::number($amount)];
     }
 }
