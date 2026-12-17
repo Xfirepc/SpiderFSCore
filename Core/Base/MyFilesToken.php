@@ -33,7 +33,7 @@ class MyFilesToken
     {
         self::checkPath($path);
 
-        // Separa la credencial de la BD del secreto de los enlaces existentes.
+        // Permite renovar la contraseña de la BD conservando los enlaces existentes.
         $secret = defined('FS_FILES_TOKEN_SECRET') ? FS_FILES_TOKEN_SECRET : FS_DB_PASS;
         $init = FS_DB_NAME . $secret;
         if ($expiration && $permanent === false) {
