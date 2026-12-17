@@ -55,6 +55,10 @@ final class TenantMenuPolicy
     /** null conserva la visibilidad del catálogo, y [] oculta todas las páginas. */
     public static function navigationPages($user): ?array
     {
+        if (!isset($user->nick) || $user->nick === '') {
+            return [];
+        }
+
         $map = self::navigationMap($user);
         $allowed = $map === null ? null : array_filter($map);
         if ($allowed === [] || $user->admin || !empty($user->sysadmin)) {
