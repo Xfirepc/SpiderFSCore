@@ -92,18 +92,24 @@ class RoleAccess extends Base\ModelClass
 
     /**
      * @param string $nick
-     * @param string $pageName
+     * @param string|null $pageName
      * @return RoleAccess[]
      */
-    public static function allFromUser(string $nick, string $pageName): array
+    public static function allFromUser(string $nick, ?string $pageName = null): array
     {
         $sqlIn = 'SELECT codrole FROM ' . RoleUser::tableName() . ' WHERE nick = ' . self::$dataBase->var2str($nick);
-        $where = [
-            new DataBaseWhere('codrole', $sqlIn, 'IN'),
-            new DataBaseWhere('pagename', $pageName)
-        ];
+        $where = [new DataBaseWhere('codrole', $sqlIn, 'IN')];
+        if ($pageName !== null) {
+            $where[] = new DataBaseWhere('pagename', $pageName);
+        }
         $roleAccess = new static();
         return $roleAccess->all($where, [], 0, 0);
+    }
+
+    /** @return array<string, true> */
+    public static function pageSetFromUser(string $nick): array
+    {
+        return array_fill_keys(array_column(self::allFromUser($nick), 'pagename'), true);
     }
 
     public function can(string $permission): bool

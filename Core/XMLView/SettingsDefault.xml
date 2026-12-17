@@ -128,7 +128,7 @@
         <group name="documents" title="documents" icon="fas fa-copy" valign="bottom" numcolumns="12">
             <column name="view-column-net-subtotal" numcolumns="3" order="100">
                 <widget type="select" fieldname="columnetosubtotal" translate="true" required="true">
-                    <values title="subtotal">subtotal</values>
+                    <values title="total-with-taxes">subtotal</values>
                     <values title="net">neto</values>
                 </widget>
             </column>

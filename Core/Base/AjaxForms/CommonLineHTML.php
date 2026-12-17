@@ -220,7 +220,7 @@ trait CommonLineHTML
 
         $subtotal = self::subtotalValue($line, $model);
         return '<div class="col col-lg-1 order-7 columSubtotal ' . $cssSubtotal . '">'
-            . '<div class="d-lg-none mt-2 small">' . $i18n->trans('subtotal') . '</div>'
+            . '<div class="d-lg-none mt-2 small">' . $i18n->trans('total-with-taxes') . '</div>'
             . '<input type="number" name="linetotal_' . $idlinea . '"  value="' . number_format($subtotal, FS_NF0, '.', '')
             . '" class="form-control form-control-sm text-lg-right border-0"' . $onclickSubtotal . ' readonly/></div>'
             . '<div class="col col-lg-1 order-7 columNeto ' . $cssNeto . '">'
@@ -397,7 +397,7 @@ trait CommonLineHTML
             $cssNeto = '';
         }
 
-        return '<div class="col-lg-1 text-right order-7 columSubtotal ' . $cssSubtotal . '">' . $i18n->trans('subtotal') . '</div>'
+        return '<div class="col-lg-1 text-right order-7 columSubtotal ' . $cssSubtotal . '">' . $i18n->trans('total-with-taxes') . '</div>'
             . '<div class="col-lg-1 text-right order-7 columNeto ' . $cssNeto . '">' . $i18n->trans('net') . '</div>';
     }
 }

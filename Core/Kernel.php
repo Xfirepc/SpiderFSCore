@@ -146,9 +146,6 @@ final class Kernel
         self::$routes = [];
         self::loadDefaultRoutes();
 
-        // cargamos la página por defecto
-        $homePage = Tools::settings('default', 'homepage', 'Root');
-
         // recorremos toda la lista de archivos de la carpeta Dinamic/Controller
         $dir = Tools::folder('Dinamic', 'Controller');
         foreach (Tools::folderScan($dir) as $file) {
@@ -161,11 +158,6 @@ final class Kernel
             $route = substr($file, 0, -4);
             $controller = '\\FacturaScripts\\Dinamic\\Controller\\' . $route;
             self::addRoute('/' . $route, $controller);
-
-            // si la ruta coincide con homepage, la añadimos como raíz
-            if ($route === $homePage) {
-                self::addRoute('/', $controller);
-            }
         }
 
         // ejecutamos los callbacks para añadir rutas
@@ -343,6 +335,10 @@ final class Kernel
         }
 
         foreach ($routes as $route => $params) {
+            // La portada se resuelve por usuario. La caché compartida puede contener un alias antiguo.
+            if ($route === '/' && empty($params['customId'])) {
+                continue;
+            }
             self::addRoute($route, $params['controller'], $params['position'] ?? 0, $params['customId'] ?? '');
         }
 

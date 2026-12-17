@@ -32,6 +32,7 @@ require_once __DIR__ . '/proxy.php';
 // cargamos la configuración
 const FS_FOLDER = __DIR__;
 $configFile = getConfigFile();
+define('FS_IS_TENANT', $configFile !== __DIR__ . '/config.php');
 
 if (file_exists($configFile)) {
     require_once $configFile;

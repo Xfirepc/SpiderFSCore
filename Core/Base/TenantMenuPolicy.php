@@ -2,6 +2,7 @@
 
 namespace FacturaScripts\Core\Base;
 
+use FacturaScripts\Core\Model\RoleAccess;
 use FacturaScripts\Core\Tools;
 
 /**
@@ -34,6 +35,56 @@ final class TenantMenuPolicy
         return self::current() !== self::LEGACY;
     }
 
+    public static function isTenant(): bool
+    {
+        return defined('FS_IS_TENANT')
+            ? FS_IS_TENANT
+            : (int)Tools::settings('main_system', 'installation', 0) > 0 || self::isManaged();
+    }
+
+    public static function hasCentralMenu($user): bool
+    {
+        return !empty($user->sysadmin) && !self::isTenant();
+    }
+
+    public static function isCentralPage(string $name, ?string $menu): bool
+    {
+        return $menu === 'installations' || in_array($name, ['AdminPlugins', 'ConfigEmail', 'Updater'], true);
+    }
+
+    /** null conserva la visibilidad del catálogo, y [] oculta todas las páginas. */
+    public static function navigationPages($user): ?array
+    {
+        $map = self::navigationMap($user);
+        $allowed = $map === null ? null : array_filter($map);
+        if ($allowed === [] || $user->admin || !empty($user->sysadmin)) {
+            return $allowed;
+        }
+
+        $rolePages = RoleAccess::pageSetFromUser($user->nick);
+        return $allowed === null ? $rolePages : array_intersect_key($allowed, $rolePages);
+    }
+
+    private static function navigationMap($user): ?array
+    {
+        if (self::hasCentralMenu($user)) {
+            return null;
+        }
+        if (self::isManaged()) {
+            return self::menu() ?? [];
+        }
+
+        return self::legacyVisibility(self::readMenuFile() ?? []);
+    }
+
+    public static function legacyVisibility(array $raw): ?array
+    {
+        $map = array_filter($raw, static function ($flag, $page): bool {
+            return is_string($page) && is_bool($flag);
+        }, ARRAY_FILTER_USE_BOTH);
+        return $map ?: null;
+    }
+
     /**
      * Returns null when the file is missing/corrupt. An empty but valid map is
      * allowed and means that every page is denied.
@@ -47,13 +98,8 @@ final class TenantMenuPolicy
 
         self::$menuCacheDatabase = $database;
         self::$menuCache = null;
-        $path = FS_FOLDER . '/MyFiles/Menu/' . $database . '.json';
-        if (!is_readable($path)) {
-            return null;
-        }
-
-        $decoded = json_decode((string)file_get_contents($path), true);
-        if (!is_array($decoded)) {
+        $decoded = self::readMenuFile();
+        if ($decoded === null) {
             return null;
         }
 
@@ -65,6 +111,17 @@ final class TenantMenuPolicy
 
         self::$menuCache = $decoded;
         return self::$menuCache;
+    }
+
+    private static function readMenuFile(): ?array
+    {
+        $database = defined('FS_DB_NAME') ? (string)FS_DB_NAME : '';
+        $path = FS_FOLDER . '/MyFiles/Menu/' . $database . '.json';
+        if (!is_readable($path)) {
+            return null;
+        }
+        $decoded = json_decode((string)file_get_contents($path), true);
+        return is_array($decoded) ? $decoded : null;
     }
 
     public static function resetCache(): void
