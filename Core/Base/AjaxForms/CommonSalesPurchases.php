@@ -485,7 +485,7 @@ trait CommonSalesPurchases
 
     protected static function netosindto(Translator $i18n, BusinessDocument $model): string
     {
-        return empty($model->dtopor1) && empty($model->dtopor2) ? '' : '<div class="col-sm-2"><div class="form-group">' . $i18n->trans('subtotal')
+        return empty($model->dtopor1) && empty($model->dtopor2) ? '' : '<div class="col-sm-2"><div class="form-group">' . $i18n->trans('amount-without-discount')
             . '<input type="text" value="' . number_format($model->netosindto, FS_NF0, FS_NF1, '')
             . '" class="form-control" disabled/></div></div>';
     }
@@ -624,12 +624,12 @@ trait CommonSalesPurchases
             $html .= '<button type="button" class="btn btn-light" data-column="neto" onclick="changeColumn(this)">'
                 . $i18n->trans('net') . '</button>'
                 . '<button type="button" class="btn btn-light active" data-column="subtotal" onclick="changeColumn(this)">'
-                . $i18n->trans('subtotal') . '</button>';
+                . $i18n->trans('total-with-taxes') . '</button>';
         } else {
             $html .= '<button type="button" class="btn btn-light active" data-column="neto" onclick="changeColumn(this)">'
                 . $i18n->trans('net') . '</button>'
                 . '<button type="button" class="btn btn-light" data-column="subtotal" onclick="changeColumn(this)">'
-                . $i18n->trans('subtotal') . '</button>';
+                . $i18n->trans('total-with-taxes') . '</button>';
         }
 
         $html .= '</div></div>';

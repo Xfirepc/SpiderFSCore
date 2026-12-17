@@ -19,6 +19,7 @@
 
 namespace FacturaScripts\Core\Controller;
 
+use FacturaScripts\Core\Base\Homepage;
 use FacturaScripts\Core\Cache;
 use FacturaScripts\Core\Contract\ControllerInterface;
 use FacturaScripts\Core\DataSrc\Empresas;
@@ -306,11 +307,7 @@ class Login implements ControllerInterface
         setcookie('fsLogkey', $user->logkey, $expiration, Tools::config('route', '/'));
         setcookie('fsLang', $user->langcode, $expiration, Tools::config('route', '/'));
 
-        // redirect to the user's main page
-        if (empty($user->homepage)) {
-            $user->homepage = Tools::config('route') . '/';
-        }
-        header('Location: ' . $user->homepage);
+        header('Location: ' . Homepage::url(Homepage::select($user)));
     }
 
     private function logoutAction(Request $request): void

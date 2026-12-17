@@ -36,7 +36,7 @@ class ListPresupuestoCliente extends ListBusinessDocument
     {
         $data = parent::getPageData();
         $data['menu'] = 'sales';
-        $data['title'] = 'estimations';
+        $data['title'] = 'customer-estimations';
         $data['icon'] = 'far fa-file-powerpoint';
         return $data;
     }
@@ -55,7 +55,7 @@ class ListPresupuestoCliente extends ListBusinessDocument
 
     protected function createViewsPresupuestos(string $viewName = 'ListPresupuestoCliente')
     {
-        $this->createViewSales($viewName, 'PresupuestoCliente', 'estimations');
+        $this->createViewSales($viewName, 'PresupuestoCliente', 'customer-estimations');
         $this->addOrderBy($viewName, ['finoferta'], 'expiration');
 
         // añadimos botones

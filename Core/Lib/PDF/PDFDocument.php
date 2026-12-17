@@ -266,6 +266,10 @@ abstract class PDFDocument extends PDFCore
             }
         }
 
+        if ($model->modelClassName() === 'FacturaCliente' && isset($headers['pvptotal'])) {
+            $headers['pvptotal'] = $this->i18n->trans('subtotal');
+        }
+
         $tableData = [];
         foreach ($model->getlines() as $line) {
             $data = [];
@@ -321,6 +325,8 @@ abstract class PDFDocument extends PDFCore
 
         $this->newPage();
 
+        $customerInvoice = $model->modelClassName() === 'FacturaCliente';
+
         // taxes
         $taxHeaders = [
             'tax' => $this->i18n->trans('tax'),
@@ -348,17 +354,19 @@ abstract class PDFDocument extends PDFCore
             $this->removeEmptyCols($taxRows, $taxHeaders, Tools::number(0));
             $this->pdf->ezTable($taxRows, $taxHeaders, '', $taxTableOptions);
             $this->pdf->ezText("\n");
-        } elseif ($this->pdf->ezPageCount < 2 && strlen($this->format->texto) < 400 && $this->pdf->y > static::INVOICE_TOTALS_Y) {
+        } elseif ((!$customerInvoice || $model->editable) && $this->pdf->ezPageCount < 2
+            && strlen($this->format->texto) < 400 && $this->pdf->y > static::INVOICE_TOTALS_Y) {
+            // En borradores se conserva el espacio reservado para la marca de agua.
             $this->pdf->y = static::INVOICE_TOTALS_Y;
         }
 
         // subtotals
         $headers = [
             'currency' => $this->i18n->trans('currency'),
-            'subtotal' => $this->i18n->trans('subtotal'),
+            'subtotal' => $this->i18n->trans($customerInvoice ? 'subtotal-before-discounts' : 'amount-without-discount'),
             'dto' => $this->i18n->trans('global-dto'),
             'dto-2' => $this->i18n->trans('global-dto-2'),
-            'net' => $this->i18n->trans('net'),
+            'net' => $this->i18n->trans($customerInvoice ? 'subtotal' : 'net'),
             'taxes' => $this->i18n->trans('taxes'),
             'totalSurcharge' => $this->i18n->trans('re'),
             'totalIrpf' => $this->i18n->trans('irpf'),
@@ -399,7 +407,7 @@ abstract class PDFDocument extends PDFCore
         $this->pdf->ezTable($rows, $headers, '', $tableOptions);
 
         // receipts
-        if ($model->modelClassName() === 'FacturaCliente') {
+        if ($customerInvoice) {
             $this->insertInvoiceReceipts($model);
         } elseif (isset($model->codcliente)) {
             $this->insertInvoicePayMethod($model);

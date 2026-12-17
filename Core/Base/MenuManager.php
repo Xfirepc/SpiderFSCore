@@ -23,8 +23,6 @@ use FacturaScripts\Core\Base\DataBase\DataBaseWhere;
 use FacturaScripts\Core\Translator as CoreTranslator;
 use FacturaScripts\Dinamic\Lib\MenuItem;
 use FacturaScripts\Dinamic\Model\Page;
-use FacturaScripts\Dinamic\Model\RoleAccess;
-use FacturaScripts\Dinamic\Model\RoleUser;
 use FacturaScripts\Dinamic\Model\User;
 
 /**
@@ -229,153 +227,34 @@ class MenuManager
         $this->init();
     }
 
-    /**
-     * Returns all access data from the user.
-     *
-     * @param User|false $user
-     *
-     * @return RoleAccess[]
-     */
-    private function getUserAccess($user)
+    /** @return Page[] */
+    private function loadPages(): array
     {
-        if (empty($user)) {
+        $user = self::$user;
+        if (!$user || !$user->enabled) {
             return [];
         }
 
-        $access = [];
-        $roleUserModel = new RoleUser();
-        $where = [new DataBaseWhere('nick', $user->nick)];
-        foreach ($roleUserModel->all($where, [], 0, 0) as $roleUser) {
-            foreach ($roleUser->getRoleAccess() as $roleAccess) {
-                $access[] = $roleAccess;
-            }
+        $allowed = TenantMenuPolicy::navigationPages($user);
+        if ($allowed === []) {
+            return [];
         }
 
-        return $access;
-    }
-
-    /**
-     * Load the list of pages for the user.
-     *
-     * @return Page[]
-     */
-    private function loadPages()
-    {
+        $where = [new DataBaseWhere('showonmenu', true)];
+        if ($allowed !== null) {
+            $where[] = new DataBaseWhere('name', array_keys($allowed), 'IN');
+        }
         $order = [
             'lower(menu)' => 'ASC',
             'lower(submenu)' => 'ASC',
             'ordernum' => 'ASC',
             'lower(title)' => 'ASC'
         ];
-
-        // A managed tenant must fail closed if its whitelist is missing or
-        // corrupt. Sysadmin keeps the central full-access view.
-        if (TenantMenuPolicy::isManaged()
-            && !(self::$user && !empty(self::$user->sysadmin))) {
-            $managedMap = TenantMenuPolicy::menu();
-            if ($managedMap === null) {
-                return [];
-            }
-        } else {
-            $managedMap = null;
-        }
-
-        // Cargar visibilidad desde JSON de SpiderBuilder (si existe)
-        $savedMenu = (TenantMenuPolicy::isManaged()
-            && self::$user && !empty(self::$user->sysadmin))
-            ? null
-            : $this->getAllowedNamePages();
-
-        // Legacy keeps the historical behaviour. Managed tenants use the
-        // complete whitelist, including pages whose showonmenu is false (they
-        // remain hidden from the menu by the DB flag below).
-        if ($managedMap !== null) {
-            $allPages = self::$pageModel->all([], $order, 0, 0);
-            $pages = [];
-            foreach ($allPages as $page) {
-                if (!empty($managedMap[$page->name]) && $page->showonmenu) {
-                    $pages[] = $page;
-                }
-            }
-            return $pages;
-        }
-
-        // Si no existe archivo de configuración, mostrar el menú tal cual DB (showonmenu)
-        if ($savedMenu === null) {
-            $where = [new DataBaseWhere('showonmenu', true)];
-            $pages = self::$pageModel->all($where, $order, 0, 0);
-            if (self::$user && self::$user->admin) {
-                return $pages;
-            }
-            $result = [];
-            $userAccess = $this->getUserAccess(self::$user);
-            foreach ($pages as $page) {
-                foreach ($userAccess as $pageRule) {
-                    if ($page->name === $pageRule->pagename) {
-                        $result[] = $page;
-                        break;
-                    }
-                }
-            }
-            return $result;
-        }
-
-        // Cargamos todas las páginas y filtramos por visibilidad según JSON o showonmenu
-        $allPages = self::$pageModel->all([], $order, 0, 0);
-        $pages = [];
-
-        // Construimos mapa nombre => show, solo formato nuevo: { "page_name": true|false }
-        $showMap = [];
-        if (is_array($savedMenu) && !empty($savedMenu)) {
-            foreach ($savedMenu as $key => $value) {
-                if (is_string($key) && is_bool($value)) {
-                    $showMap[$key] = $value;
-                }
-            }
-        }
-
-        foreach ($allPages as $page) {
-            $dbVisible = (bool)$page->showonmenu;
-            $startsWithEdit = (substr($page->name, 0, 4) === 'Edit');
-
-            // Determinar visibilidad desde JSON (si existe)
-            $jsonVisible = null; // null = no especificado en JSON
-            if (!empty($showMap)) {
-                if (array_key_exists($page->name, $showMap)) {
-                    $jsonVisible = (bool)$showMap[$page->name];
-                } else {
-                    $jsonVisible = false; // cuando existe mapa pero no está, considerar oculto
-                }
-            }
-
-            // Regla: si empieza con Edit y en DB showonmenu=false, NO mostrar aunque JSON diga true.
-            // Si empieza con Edit y DB=true, mostrar solo si JSON=true.
-            // Para no-Edit: usar JSON si existe, sino DB.
-            // Siempre respetar DB: si DB=false, no mostrar nunca.
-            // JSON solo puede restringir (ocultar) cuando DB=true.
-            $visible = ($dbVisible && ($jsonVisible === null ? true : (bool)$jsonVisible));
-
-            if ($visible) {
-                $pages[] = $page;
-            }
-        }
-
-        if (self::$user && self::$user->admin) {
-            return $pages;
-        }
-
-        $result = [];
-        $userAccess = $this->getUserAccess(self::$user);
-        foreach ($pages as $page) {
-            foreach ($userAccess as $pageRule) {
-                if ($page->name === $pageRule->pagename) {
-                    $result[] = $page;
-                    break;
-                }
-            }
-        }
-
-        return $result;
+        $central = TenantMenuPolicy::hasCentralMenu($user);
+        return array_filter(self::$pageModel->all($where, $order, 0, 0), static function (Page $page) use ($central, $allowed): bool {
+            return ($allowed === null || isset($allowed[$page->name]))
+                && ($central || !TenantMenuPolicy::isCentralPage($page->name, $page->menu));
+        });
     }
 
     /**

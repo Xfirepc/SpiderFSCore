@@ -20,6 +20,7 @@
 namespace FacturaScripts\Core\Controller;
 
 use FacturaScripts\Core\Base\Controller;
+use FacturaScripts\Core\Base\Homepage;
 use FacturaScripts\Core\DataSrc\Empresas;
 
 class Root extends Controller
@@ -36,11 +37,14 @@ class Root extends Controller
 
     public function privateCore(&$response, $user, $permissions)
     {
-        parent::privateCore($response, $user, $permissions);
-
-        // si el usuario tiene homepage y es distinta de Root, redirigimos
-        if (!empty($this->user->homepage) && $this->user->homepage !== 'Root') {
-            $this->redirect($this->user->homepage);
+        $homepage = Homepage::select($user);
+        if ($homepage !== null) {
+            $response->headers->set('Location', Homepage::url($homepage));
+            $response->setStatusCode(303);
+            $this->setTemplate(false);
+            return;
         }
+
+        parent::privateCore($response, $user, $permissions);
     }
 }

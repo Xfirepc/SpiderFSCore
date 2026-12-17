@@ -101,7 +101,7 @@
                 <values source="formaspago" fieldcode="codpago" fieldtitle="descripcion"/>
             </widget>
         </column>
-        <column name="subtotal" display="none" order="290">
+        <column name="subtotal" title="amount-without-discount" display="none" order="290">
             <widget type="money" fieldname="netosindto"/>
         </column>
         <column name="global-dto" display="none" order="300">
